@@ -20,4 +20,5 @@ root.
 **Input**: The argument should identify the epic and explain the new information
 or desired roadmap change. Show proposed revisions first. Preserve completed
 history and active child story scope, and require confirmation before writing.
-Do not edit Story Index checkboxes here; use `/opsx-epic-sync` after archive.
+Treat `[x]` entries as completed and preserve them. Do not edit Story Index
+checkboxes here; use `/opsx-epic-archive-story` after archiving a child.

@@ -1,5 +1,5 @@
 ---
-description: "Update OpenSpec epic story checkboxes from archived child changes"
+description: "Add missing OpenSpec epic story index entries"
 ---
 
 Use the `openspec-epic-management` skill in SYNC mode.
@@ -15,6 +15,6 @@ otherwise use the epic's selected root. Do not run `/opsx-sync`
 conversation context is unambiguous or exactly one active epic-driven change
 exists in the selected root.
 
-Check a Story Index box only when that story's child change is archived.
-Uncheck boxes for children that are still planned, active, or implemented but
-unarchived. Do not edit product code or other story fields.
+Treat existing Story Index checkboxes as authoritative. Do not inspect child
+archive state or change existing checkbox markers. Add a missing story entry as
+unchecked; do not edit product code or other story fields.
