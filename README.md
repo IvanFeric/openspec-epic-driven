@@ -14,7 +14,7 @@ implementation, verification, and archive.
 ```text
 Explore -> Epic planning -> Select a ready story -> Normal story workflow
                   ^                                        |
-                  +------ Sync, reassess, replan <---------+
+                  +------ Archive, reassess, replan <------+
 
 Epic artifacts:  vision -> roadmap -> stories
 Child artifacts: proposal -> specs / design -> tasks
@@ -66,7 +66,17 @@ openspec-epic-driven/
 |               |-- roadmap.md
 |               `-- stories.md
 |-- .agents/skills/openspec-epic-management/SKILL.md
+|-- .claude/commands/
+|   |-- opsx-epic-archive.md
+|   |-- opsx-epic-archive-story.md
+|   |-- opsx-epic-propose.md
+|   |-- opsx-epic-status.md
+|   |-- opsx-epic-next.md
+|   |-- opsx-epic-sync.md
+|   `-- opsx-epic-replan.md
 |-- .cursor/commands/
+|   |-- opsx-epic-archive.md
+|   |-- opsx-epic-archive-story.md
 |   |-- opsx-epic-propose.md
 |   |-- opsx-epic-status.md
 |   |-- opsx-epic-next.md
@@ -75,6 +85,8 @@ openspec-epic-driven/
 |-- .github/
 |   |-- skills/openspec-epic-management/SKILL.md
 |   `-- prompts/
+|       |-- opsx-epic-archive.prompt.md
+|       |-- opsx-epic-archive-story.prompt.md
 |       |-- opsx-epic-propose.prompt.md
 |       |-- opsx-epic-status.prompt.md
 |       |-- opsx-epic-next.prompt.md
@@ -83,9 +95,10 @@ openspec-epic-driven/
 `-- examples/notification-platform/proposal.md
 ```
 
-The two `SKILL.md` files have identical contents. Cursor commands and Copilot
-prompts are thin adapters that invoke the skill, not independent implementations.
-The example proposal is illustrative, not an active change or another template.
+The two `SKILL.md` files have identical contents. Claude Code commands read the
+portable skill directly; Cursor commands and Copilot prompts are thin adapters
+that invoke the skill, not independent implementations. The example proposal
+is illustrative, not an active change or another template.
 
 ## Install
 
@@ -98,8 +111,9 @@ The example proposal is illustrative, not an active change or another template.
 | Assistant | Copy into the target project |
 |-----------|------------------------------|
 | Portable skill consumers | `.agents/skills/openspec-epic-management/` |
-| Cursor | The portable skill above and the five `.cursor/commands/opsx-epic-*.md` files |
-| GitHub Copilot | `.github/skills/openspec-epic-management/` and the five `.github/prompts/opsx-epic-*.prompt.md` files for IDE use |
+| Claude Code | The portable skill above and the seven `.claude/commands/opsx-epic-*.md` files |
+| Cursor | The portable skill above and the seven `.cursor/commands/opsx-epic-*.md` files |
+| GitHub Copilot | `.github/skills/openspec-epic-management/` and the seven `.github/prompts/opsx-epic-*.prompt.md` files for IDE use |
 
 Copy only the named extension files; do not replace existing assistant
 directories or unrelated workflows. Install both skill locations if different
@@ -134,10 +148,11 @@ openspec schemas
 `schema which` should resolve to the copied project bundle. Select `epic-driven`
 explicitly only for epic changes; **do not make it the project default**.
 
-The `/opsx-epic-*` examples below refer to the supplied adapters. Copilot IDE
-integrations use the `.prompt.md` wrappers. Copilot CLI does not consume those
-prompt files directly; invoke the installed `openspec-epic-management` skill by
-name and specify PROPOSE, STATUS, NEXT, SYNC, or REPLAN mode instead.
+The `/opsx-epic-*` examples below refer to the supplied adapters. Claude Code
+uses `.claude/commands/`; Copilot IDE integrations use the `.prompt.md`
+wrappers. Copilot CLI does not consume those prompt files directly; invoke the
+installed `openspec-epic-management` skill by name and specify PROPOSE, STATUS,
+NEXT, SYNC, or REPLAN mode instead.
 
 ## Usage
 
@@ -180,22 +195,38 @@ Without `start`, NEXT recommends available work without writing files. With
 `openspec-propose` skill. The resulting child uses `spec-driven`, retains a
 parent-epic/story reference in its proposal, and stops before implementation.
 
-### Deliver, sync, and reassess
+### Deliver and reassess
 
 For a child named `establish-preferences`:
 
 ```text
 /opsx-apply establish-preferences
 /opsx-verify establish-preferences
-/opsx-archive establish-preferences
-/opsx-epic-sync notification-platform
+/opsx-epic-archive-story notification-platform E1-S1
 /opsx-epic-status notification-platform
 ```
 
-Use verify when installed. Archive is the completion signal: completed task
-checkboxes alone do not complete a story. Epic sync updates the Story Index
-checkboxes after looking up archived children. It is **not** `/opsx-sync`, which
-merges delta specs and must not run against the epic.
+Use verify when installed. Archive each story with
+`/opsx-epic-archive-story <epic> <story-id>` rather than invoking
+`/opsx-archive` on the child directly. The command uses the normal archive
+workflow and checks the Story Index box only after the child archive succeeds.
+The checkbox is the completion source of truth for status, stage gates, and
+story selection; routine epic status/next do not inspect each child's archive
+or task state. `/opsx-epic-sync` is legacy housekeeping that only adds missing
+unchecked index entries; it does not reconcile existing boxes. It is **not**
+`/opsx-sync`, which merges delta specs and must not run against the epic.
+
+After all included stories are checked (and the initiative success measures
+reviewed), archive the epic through its proxy:
+
+```text
+/opsx-epic-archive notification-platform
+```
+
+Before archiving the epic, it checks active unchecked stories for completed
+tracked tasks and offers to archive eligible stories as part of the process.
+An unfinished active story must be completed and archived separately; an
+unfinished planned story must be explicitly removed through REPLAN.
 
 When delivery changes future plans:
 
@@ -225,28 +256,25 @@ Duplicate IDs, duplicate child names within a root, unknown dependencies, unknow
 store IDs, and dependency cycles stop selection rather than being guessed around.
 Keep IDs, child names, and stores stable once a child exists.
 
-## Derived status and stage gates
+## Checkbox status and stage gates
 
-| State | Evidence in the child's OpenSpec root |
-|-------|--------------------------------------|
-| `planned` | No active or archived child |
-| `planning` | Active child with missing planning artifacts |
-| `ready` | Planning complete; no tracked tasks completed |
-| `in-progress` | Some tracked tasks completed |
-| `implemented` | All tasks complete, but the child is still active |
-| `done` | Matching archived child, including date-prefixed archive directories |
+| State | Evidence used for routine epic status and selection |
+|-------|------------------------------------------------------|
+| `planned` | Story box is unchecked and no matching active child appears in `openspec list --json` |
+| `active` | Story box is unchecked and a matching active child appears in `openspec list --json` |
+| `done` | Story Index box is checked |
 
-The **current stage** is the earliest stage with an unfinished story. Later stages
-stay locked until every story in every earlier stage is archived. A planned story
-is **available** only in the current stage, with all dependencies done and no
-existing child using its name in its root. Order available stories by priority,
+The **current stage** is the earliest stage with an unchecked story. Later
+stages stay locked until every story in every earlier stage is checked. A
+planned story is **available** only in the current stage, with all dependencies
+checked and no matching active child. Order available stories by priority,
 then document order. Parallel safety is advisory, not an extra dependency.
 
-STATUS is read-only: it reports progress, available work, blockers, unarchived
-implementations, and checkbox drift. Only SYNC projects archive state onto the
-Story Index: `[x]` for done, `[ ]` otherwise. Do not check story boxes by hand.
-Stage exit criteria remain review criteria; story checkboxes are not a second
-progress database.
+STATUS is read-only and uses checkbox state plus a lightweight active-child
+inventory; it does not query each child's tasks or check for checkbox drift.
+Story archive commands own checkbox writes. `/opsx-epic-sync` only fills missing
+index entries and does not change existing markers. Stage exit criteria remain
+review criteria; the Story Index is the progress source of truth.
 
 ## Multiple repositories and stores
 
@@ -260,13 +288,14 @@ otherwise it inherits the epic's root. Child identity is
 stores but not twice in one root. Unknown stores are a hard stop. Do not scan all
 registered stores unless requested.
 
-Propose, inspect, apply, verify, and archive each child in **its own** store,
-passing that story's `--store` through the normal workflow:
+Propose, inspect, apply, and verify each child in **its own** store, passing
+that story's `--store` through the normal workflow. Archive it through the epic
+archive-story command:
 
 ```text
 /opsx-propose email-provider-adapter --store delivery-service
 /opsx-apply email-provider-adapter --store delivery-service
-/opsx-archive email-provider-adapter --store delivery-service
+/opsx-epic-archive-story notification-platform E1-S2
 ```
 
 The skill documents which CLI commands accept the store flag. Install the epic
@@ -285,8 +314,8 @@ E1-S2 email-provider-adapter-+
 
 E1-S1 and E1-S2 have no dependencies and may be parallel-safe. NEXT recommends the
 higher-priority candidate, breaking ties by document order. E1-S3 remains blocked
-until both foundations are archived; then SYNC checks their index boxes and
-E1-S3 becomes available.
+until both foundations' boxes are checked; archiving either through the
+epic-archive-story command checks its box and can make E1-S3 available.
 
 See the extracted [child proposal excerpt](examples/notification-platform/proposal.md)
 for the parent-epic, story-ID, and root traceability header.
@@ -303,8 +332,11 @@ initialized project, not a real project's changes:
 - The epic has no apply phase and epic workflows never edit product code.
 - NEXT plans a normal `spec-driven` child and stops before implementation.
 - Invalid story graphs stop selection; later stages cannot bypass blockers.
-- Date-prefixed archives count as done in the correct story root.
-- STATUS never writes; SYNC checks only archived children and clears stale boxes.
+- STATUS and NEXT use checkbox state for completion and stage gates without
+  querying every child's status or tasks.
+- ARCHIVE STORY checks a box only after its child archive succeeds.
+- ARCHIVE EPIC offers to archive active stories with all tracked tasks complete.
+- SYNC adds missing unchecked index entries and never changes existing boxes.
 - REPLAN cannot rename, move, or delete active or archived stories.
 
 Schema validation checks the artifact graph and templates, not the agent's
@@ -319,8 +351,10 @@ workflows; it does not replace them or enforce behavior through executable hooks
 New learning changes future work or adds replacement stories, never silently
 rewrites delivery history.
 
-Archive the epic only after every included story is done (or explicitly removed
-while still planned) and the initiative success measures have been reviewed.
+Archive stories through `/opsx-epic-archive-story`, then archive the epic
+through `/opsx-epic-archive` only after every included story is checked (or
+explicitly removed while still planned) and the initiative success measures
+have been reviewed.
 
 ## References
 

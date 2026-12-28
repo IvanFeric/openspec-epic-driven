@@ -1,0 +1,20 @@
+---
+description: Show derived progress and available work for an OpenSpec epic
+---
+
+Read and follow `.agents/skills/openspec-epic-management/SKILL.md` in STATUS mode.
+
+**Store selection:** If the user names a store (a store is a standalone OpenSpec
+repo registered on this machine) or the epic lives in one, run
+`openspec store list --json` to discover registered store ids, then pass
+`--store <id>` on the commands that read or write specs and changes
+(`new change`, `status`, `instructions`, `list`, `show`, `validate`, `archive`,
+`doctor`, `context`, `schemas`, `view`). Once selected, treat `--store <id>` as
+sticky for the epic. Query each child in that story's **Store** when set.
+Without a store, commands act on the nearest local `openspec/` root.
+
+**Input**: The optional argument is the epic change name. Infer it only when
+conversation context is unambiguous or exactly one active epic-driven change
+exists. Do not write files. Treat `[x]` as done and `[ ]` as unfinished. Do not
+inspect child archive state or report checkbox drift. Use active-change
+inventories only to distinguish active stories from available work.

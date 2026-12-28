@@ -18,6 +18,6 @@ Without a store, commands act on the nearest local `openspec/` root.
 
 **Input**: The optional argument is the epic change name. Infer it only when
 conversation context is unambiguous or exactly one active epic-driven change
-exists. Do not write files. Treat Story Index checkboxes as a projection:
-OpenSpec archive state is source of truth; report checkbox drift and recommend
-`/opsx-epic-sync`.
+exists. Do not write files. Treat `[x]` as done and `[ ]` as unfinished. Do not
+inspect child archive state or report checkbox drift. Use active-change
+inventories only to distinguish active stories from available work.

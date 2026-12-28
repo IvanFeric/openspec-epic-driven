@@ -25,6 +25,11 @@ When stories should land in other registered stores, record each story's
 **Store** field during `stories.md` creation. Child uniqueness is
 `(store, change name)`.
 
+**Story Index**: Add an unchecked (`[ ]`) entry for every new story ID. Preserve
+existing checkbox states, and do not inspect child archive state or infer
+completion while proposing. Story Index checkboxes are authoritative for
+completion and story selection.
+
 **Input**: The argument is the epic change name (kebab-case), OR a description
 of the initiative. Always create the change with `--schema epic-driven`.
 
