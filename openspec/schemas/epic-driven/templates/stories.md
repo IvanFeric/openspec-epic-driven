@@ -2,7 +2,8 @@
 
 Keep story IDs and change names stable after a child change has been created.
 Document order breaks ties between stories with the same priority.
-`/opsx-epic-sync` checks a box only when that story's child change is archived.
+Boxes are the progress source of truth. `/openspec-epic-archive-story` checks a
+box only after that story's child change is archived; do not check boxes by hand.
 
 - [ ] E1-S1
 - [ ] E1-S2
