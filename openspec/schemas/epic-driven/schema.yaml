@@ -63,8 +63,9 @@ artifacts:
       (store-or-epic-root, change name).
 
       Include a Story Index with one markdown checkbox per story ID. Leave
-      boxes unchecked at creation. `/opsx-epic-sync` checks a box only when
-      that story's child change is archived. Do not check boxes by hand.
+      boxes unchecked at creation. The epic archive-story workflow
+      (`openspec-epic-archive-story`) checks a box only after that story's
+      child change is archived. Do not check boxes by hand.
 
       A story should be small enough to specify, implement, verify, and archive
       independently. It must not contain design decisions or implementation
@@ -76,7 +77,8 @@ artifacts:
       stories as parallel-safe when they can be developed without overlapping
       behavior contracts or likely implementation hotspots.
 
-      Derived status comes from OpenSpec child state in each story's root.
-      Index checkboxes are a projection of archived completion only.
+      Story Index checkboxes are the progress source of truth for status,
+      stage gates, and story selection. Do not derive completion from child
+      archive state.
     requires:
       - roadmap

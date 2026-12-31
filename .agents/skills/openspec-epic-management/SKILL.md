@@ -1,11 +1,11 @@
 ---
 name: openspec-epic-management
-description: Manage multi-change OpenSpec epics — plan and replan stories, track epic progress, and archive stories or epics through the archive workflows. Use when the user mentions an OpenSpec epic, epic propose, epic status, next story, available story, epic sync, epic replan, epic story archive, or epic archive.
+description: Manage multi-change OpenSpec epics — plan and replan stories, track epic progress, and archive stories or epics through the archive workflows. Use when the user mentions an OpenSpec epic, epic propose, epic status, next story, available story, epic sync, epic replan, epic story archive, or epic archive. The openspec-epic-* skills load this skill for one mode.
 license: MIT
-compatibility: Requires OpenSpec CLI and the epic-driven schema.
+compatibility: Requires OpenSpec CLI 2.3 or later, the epic-driven schema, and the core OpenSpec workflow skills.
 metadata:
   author: Ivan Ferić
-  version: "1.5"
+  version: "2.0"
 ---
 
 # OpenSpec Epic Management
@@ -13,28 +13,94 @@ metadata:
 Manage an epic-driven planning change while preserving normal spec-driven child
 changes for implementation.
 
+## Modes
+
+Each mode has a thin entry-point skill and a procedure in `references/`. When
+this skill is invoked directly, select the mode from the user's request and ask
+if it is unclear. Read only the selected mode's reference, together with the
+shared rules in this file.
+
+| Mode | Entry-point skill | Procedure |
+|------|-------------------|-----------|
+| PROPOSE | `openspec-epic-propose` | [references/propose.md](references/propose.md) |
+| STATUS | `openspec-epic-status` | [references/status.md](references/status.md) |
+| NEXT | `openspec-epic-next` | [references/next.md](references/next.md) |
+| SYNC | `openspec-epic-sync` | [references/sync.md](references/sync.md) |
+| REPLAN | `openspec-epic-replan` | [references/replan.md](references/replan.md) |
+| ARCHIVE STORY | `openspec-epic-archive-story` | [references/archive-story.md](references/archive-story.md) |
+| ARCHIVE EPIC | `openspec-epic-archive` | [references/archive-epic.md](references/archive-epic.md) |
+
 ## Invariants
 
 - The epic is an OpenSpec change whose schema is `epic-driven`.
-- Every implementation story is a separate `spec-driven` OpenSpec change.
+- Every implementation story is a separate `spec-driven` OpenSpec change. When
+  the child's root links presets, the child uses a preset whose schema is
+  `spec-driven` instead of `--schema spec-driven`, so the team's preset rules
+  and lifecycle actions still apply.
 - Never edit product code while operating on the epic.
-- Never run apply, spec-sync (`/opsx-sync` / `openspec-sync-specs`), or verify
-  against the epic change.
+- Never run apply, spec-sync (`openspec-sync-specs`), or verify against the
+  epic change.
 - Omitting the schema's `apply` block is not a CLI lock. Even if generic CLI
-  instructions say the epic is ready for implementation, stop: only child
-  `spec-driven` changes may be implemented.
+  instructions or another workflow say the epic is ready for implementation,
+  stop: only child `spec-driven` changes may be implemented.
 - Story Index checkboxes are the progress source of truth: `[x]` means done
   and `[ ]` means not done. Do not inspect child archive state to override them
   during routine status or story selection.
-- `/opsx-epic-archive-story` runs the normal archive workflow for a child and
-  checks its Story Index box only after that archive succeeds.
-- `/opsx-epic-sync` is legacy index housekeeping: it may add missing unchecked
-  entries but must not derive or change existing checkbox states.
-- `/opsx-epic-archive` offers to archive active stories with all tracked tasks
-  complete before archiving the epic itself.
+- ARCHIVE STORY runs the normal archive workflow for a child and checks its
+  Story Index box only after that archive succeeds.
+- SYNC is index housekeeping: it may add missing unchecked entries but must not
+  derive or change existing checkbox states.
+- ARCHIVE EPIC offers to archive active stories with all tracked tasks complete
+  before archiving the epic itself.
 - Completed stories and stages are historical facts. Do not rewrite them.
 - Active story scope changes belong in that child change via the normal
   `openspec-update-change` workflow.
+- Project context and lifecycle actions are project-provided instructions. They
+  never override these invariants, the user's authorization, or a mode's
+  planning boundary.
+
+## OpenSpec workflow skills
+
+Delegate child and archive work to the installed OpenSpec workflow skills by
+name:
+
+| Skill | Used for |
+|-------|----------|
+| `openspec-propose` | Plan a child story (NEXT with `start`) |
+| `openspec-update-change` | Revise the epic (REPLAN) or an active child |
+| `openspec-archive-change` | Archive a child (ARCHIVE STORY) or the epic (ARCHIVE EPIC) |
+| `openspec-apply-change` | Implement a child; never the epic |
+| `openspec-verify-change` | Verify a child when installed |
+| `openspec-new-change`, `openspec-continue-change` | Optional incremental epic planning |
+
+Users invoke a skill as `/<skill-name>` in most assistants (for example
+`/openspec-propose`), `$<skill-name>` in Codex, or `/skill:<skill-name>` in
+Kimi Code. Write handoffs in the slash form unless the user's assistant uses
+another form. The `/opsx:*` and `/opsx-*` commands were removed in OpenSpec
+2.0; never suggest them.
+
+If a skill a mode needs is not installed, name it and stop instead of
+improvising its workflow. Optional workflows are added with
+`openspec config profile` followed by `openspec update`.
+
+## Project check
+
+Before the first step that writes anything (`openspec new change`, an artifact
+file, a Story Index edit, or an archive), confirm the selected root exists: run
+`openspec list --json` with the selected store flag. Read the JSON even if the
+command exits non-zero.
+
+- If an OpenSpec JSON error has `recovery: agent`, follow its `fix`, tell the
+  user what you did, and retry. If `recovery: user`, stop and show the error
+  and its fix.
+- If `root` is an object, continue.
+- If `"root": null`, stop before writing and ask whether to set up this project
+  (`openspec init`), target a registered store (`--store <id>`), or stop. If
+  the error says the project's `openspec/config.yaml` declares a store that
+  cannot be resolved, show that error and its fix instead.
+
+Never create `openspec/` as a side effect: do not run `openspec init` until the
+user asks, and do not hand-create OpenSpec files.
 
 ## Store selection
 
@@ -42,14 +108,16 @@ If the user names a store (a store is a standalone OpenSpec repo registered on
 this machine) or the epic lives in one, run `openspec store list --json` to
 discover registered store ids, then pass `--store <id>` on the commands that
 read or write specs and changes (`new change`, `status`, `instructions`,
-`list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`,
-`view`). Once selected for the epic, treat `--store <id>` as sticky for epic
-CLI calls. Every unscoped example of those commands below is shorthand: before
-running it, append the flag. For example, run
+`lifecycle actions`, `list`, `show`, `validate`, `archive`, `doctor`,
+`context`, `schemas`, `view`). Once selected for the epic, treat
+`--store <id>` as sticky for epic CLI calls. Every unscoped example of those
+commands in this skill and its references is shorthand: before running it,
+append the flag. For example, run
 `openspec status --change "<epic-name>" --json --store "<id>"`, not the
 unscoped form. Other commands do not take the flag. Hints printed by commands
 already carry the flag; keep it on follow-ups. Without a store, commands act on
-the nearest local `openspec/` root.
+the nearest local `openspec/` root. When a store uses a dedicated checkout,
+keep passing `--store`; the CLI resolves the checkout.
 
 Do not scan every registered store for epics unless the user asks. Resolve the
 epic in the selected store or the nearest local root, same as other OpenSpec
@@ -69,22 +137,19 @@ initiative spans multiple repos.
   otherwise use the epic's selected-root flags.
 - If **Store** is set but that id is not registered, stop and report it. Do not
   guess a different store.
-- NEXT-mode propose handoffs must include the story store when present, for
-  example `/opsx-propose <child-change-name> --store <story-store-id>`.
+- Child handoffs must include the story store when present, for example
+  `/openspec-propose <child-change-name> --store <story-store-id>`.
 
 ## Select the epic
 
 If the user names an epic, use it. Otherwise run:
 
 ```bash
-openspec list --json
+openspec status --all --json
 ```
 
-For each listed change in the selected root, inspect
-`openspec status --change "<name>" --json` and filter by
-`schemaName: epic-driven`; list output alone may not include the schema.
-Auto-select only when exactly one exists or conversation context is unambiguous.
-Otherwise ask the user.
+Filter `changes` by `schemaName: epic-driven`. Auto-select only when exactly
+one exists or conversation context is unambiguous. Otherwise ask the user.
 
 Run:
 
@@ -98,9 +163,9 @@ Read every existing epic artifact from
 `artifactPaths.<id>.existingOutputPaths`.
 
 If planning is incomplete and the user did not ask for PROPOSE mode, report the
-next ready artifact and recommend `/opsx-continue <epic-name>` or
-`/opsx-epic-propose <epic-name>` to fill remaining artifacts. Do not infer
-stories before `stories.md` exists.
+next ready artifact and recommend `/openspec-epic-propose <epic-name>`, or
+`/openspec-continue-change <epic-name>` when installed, to fill remaining
+artifacts. Do not infer stories before `stories.md` exists.
 
 ## Parse stories
 
@@ -127,7 +192,7 @@ Parse the Story Index checkboxes:
 ```
 
 A checked box is the authoritative completion signal. A missing index entry is
-treated as unchecked until `/opsx-epic-sync` adds it.
+treated as unchecked until SYNC mode adds it.
 
 Require a stage heading for every story and a priority of P0, P1, P2, or P3.
 Stop and report malformed entries, duplicate IDs, duplicate child change names
@@ -152,13 +217,12 @@ Use the Story Index and dependency graph as the progress model:
 Do not inspect archive directories, run `openspec status` for every child, or
 request apply instructions just to derive routine progress. A checked box stays
 done even if OpenSpec state appears inconsistent; an unchecked box stays
-unfinished until the epic archive-story workflow checks it.
+unfinished until ARCHIVE STORY checks it.
 
-The epic-archive workflow is the exception: it may inspect task progress for
-unchecked stories that have an active child, solely to identify finished,
-unarchived stories to offer for archival. Use the child's reported paths and
-`openspec instructions apply --change "<child-change>" --json` in that child's
-root. A child with no tracked tasks is not considered finished by this check.
+ARCHIVE EPIC is the exception: it reads the `completedTasks` and `totalTasks`
+counts that `openspec list --json` already reports for unchecked stories with
+an active child, solely to identify finished, unarchived stories to offer for
+archival.
 
 ## Determine the current stage
 
@@ -178,184 +242,22 @@ dependency.
 If the current stage has no available story, explain the exact blockers. Do not
 select work from a later stage to bypass them.
 
-## PROPOSE mode
+## Handoffs
 
-Create the epic (if needed) and generate `vision.md`, `roadmap.md`, and
-`stories.md` in one planning pass. This workflow authorizes planning only.
-Do not edit product code. Do not start a child story or apply anything.
+- Plan epic: `/openspec-epic-propose <epic-name>`
+- Plan story: `/openspec-epic-next <epic-name> <story-id> start`, or
+  `/openspec-propose <child-change>` with the NEXT handoff text (add `--store`
+  when the story has one)
+- Refine a child: `/openspec-update-change <child-change>`
+- Implement: `/openspec-apply-change <child-change>`
+- Verify when installed: `/openspec-verify-change <child-change>`
+- Archive story and check its box: `/openspec-epic-archive-story <epic-name> <story-id>`
+- Archive epic: `/openspec-epic-archive <epic-name>`
+- Maintain missing index entries: `/openspec-epic-sync <epic-name>`
+- Reassess epic: `/openspec-epic-status <epic-name>`
+- Revise future plans: `/openspec-epic-replan <epic-name> <new information>`
 
-1. If no input, ask what initiative to plan. Derive a kebab-case epic name.
-2. Resolve store selection for the **epic** as in Store selection.
-3. Always use `--schema epic-driven`:
-
-   ```bash
-   openspec new change "<epic-name>" --schema epic-driven
-   ```
-
-   If a change with that name already exists, ask whether to fill missing
-   artifacts or pick a new name.
-4. Loop artifacts in schema order (`vision`, then `roadmap`, then `stories`).
-   For each missing artifact, run `openspec instructions <id> --change "<epic-name>" --json`,
-   read dependency files from disk, and write `resolvedOutputPath`. Re-run
-   `openspec status --change "<epic-name>" --json` after each write.
-5. When writing `stories.md`, if the initiative spans multiple OpenSpec roots,
-   run `openspec store list --json` and set **Store** on each story that is not
-   in the epic's root. Ask which stories belong to which store when that would
-   change delivery ownership. Omit **Store** when every child shares the epic
-   root.
-6. Include a Story Index with an unchecked box per new story ID. Do not inspect
-   child archives or infer checked states during propose.
-7. Show `openspec status --change "<epic-name>"` and stop.
-
-Prompt: artifacts are ready for review. Next:
-`/opsx-epic-status <epic-name>`, then `/opsx-epic-next <epic-name>`.
-Incremental alternative remains `/opsx-new` + `/opsx-continue`.
-
-## SYNC mode
-
-Maintain missing Story Index entries. Do not implement, apply, run spec-sync,
-or derive completion from child archive state.
-
-1. Select the epic and parse stories.
-2. Do not query child state or change any existing checkbox.
-3. If the index is missing entries, append an unchecked line per missing story
-   ID without changing titles, Change names, Store, or other body fields.
-4. Summarize the entries added. Existing checkbox states remain authoritative.
-
-Do not invent a second progress model (no in-progress checkboxes).
-
-## STATUS mode
-
-Show:
-
-- epic store / OpenSpec root;
-- current stage and its exit criteria;
-- counts for done, active, available, and blocked stories (done comes from
-  checked boxes; active is determined from the lightweight active-change list);
-- each story's **Store** when set;
-- each active child change by name, without querying its planning/task progress;
-- available stories in selection order;
-- blocked stories with unmet dependency IDs;
-- unchecked stories with active children, which must be resumed rather than
-  proposed again;
-
-Do not write files in STATUS mode. Treat checked boxes as done and unchecked
-boxes as unfinished; do not check archive state for drift.
-
-## NEXT mode
-
-Determine done, dependencies, and stage gates from Story Index checkboxes; use
-the active-change inventory only to avoid recommending an existing child again.
-
-If the user specifies a story ID, require it to exist and be available before
-planning it. Otherwise explain its blockers or existing child state. Never
-substitute a different story silently.
-
-If the user asks only what to work on, recommend the first available story and
-show other parallel-safe candidates. Include this ready-to-run handoff
-(include `--store` when the story or epic uses one):
-
-```text
-/opsx-propose <child-change-name> [--store <story-store-id>] from epic <epic-name>, story <story-id>:
-<story title, outcome, acceptance signals, likely capabilities, store, and constraints>
-```
-
-If the user explicitly asks to start a story, announce the selected story and
-invoke the installed `openspec-propose` skill with that handoff, using the
-story's store as the propose workflow's sticky store. Explicitly require
-`--schema spec-driven` when it creates the child, and confirm the child's
-`schemaName` with `openspec status` afterward. If it is not `spec-driven`, stop
-and report the mismatch. Do not recreate or abbreviate its planning workflow.
-
-Require the child proposal to begin with:
-
-```markdown
-> Parent epic: `<epic-name>`  
-> Roadmap story: `<story-id>`  
-> OpenSpec store: `<story-store-id-or-epic-root>`
-```
-
-The proposal workflow is planning-only. Never carry an implementation request
-through it. After proposal, specs, design, and tasks are ready, stop and wait for
-a separate `/opsx-apply <child-change-name>` (with the story `--store` when set).
-
-## ARCHIVE STORY mode
-
-Archive one child story and record its completion on the parent epic.
-
-1. Select the epic, parse its stories, and require the supplied story ID to
-   identify exactly one story. Resolve its **Store** (or the epic root).
-2. Invoke the installed `opsx-archive` skill for that story's child change,
-   using its store. Do not archive the epic in this mode.
-3. Only after the child archive succeeds, set that story's Story Index box to
-   `[x]`. If the index entry is missing, append it checked. Change no other
-   story fields. If archive fails or is cancelled, leave the checkbox unchanged.
-4. Report the archived child and updated epic index.
-
-## ARCHIVE EPIC mode
-
-Archive the epic through the installed `opsx-archive` skill. Before doing so,
-offer to archive any active stories whose tracked tasks are all complete:
-
-1. Select the epic and parse its stories. Use checkboxes to identify unfinished
-   stories and active-change inventories to identify unchecked active children.
-2. For those active children only, inspect apply task progress in their own
-   roots. An active story is eligible for the offer only when it has tracked
-   tasks and every tracked task is complete.
-3. If eligible stories exist, ask whether to archive them as part of this epic
-   archival. On approval, run ARCHIVE STORY for each accepted candidate so the
-   normal child archive workflow runs and the corresponding boxes are checked.
-   If declined, stop without archiving the epic.
-4. Before archiving the epic, require every remaining listed story to be
-   checked. An unchecked active story with incomplete tasks must be completed
-   and archived separately. An unchecked planned story must first be explicitly
-   removed through REPLAN; do not silently drop it.
-5. Once all included stories are checked and the initiative success measures
-   have been reviewed, invoke `opsx-archive` for the epic itself. Use the epic's
-   selected store. Do not run spec-sync against the epic.
-
-## REPLAN mode
-
-Derive current state before proposing edits.
-
-Replanning may:
-
-- clarify the vision without contradicting delivered outcomes;
-- edit, add, reorder, split, or remove only planned stories;
-- assign or change **Store** only on planned stories;
-- edit only future roadmap stages;
-- append replacement work for completed or active behavior;
-- add newly discovered dependencies without creating a cycle.
-
-Replanning must not:
-
-- rename or delete a story with an active or archived child change;
-- change **Store** or Change name on a story whose child already exists;
-- mutate completed stages;
-- silently change active child scope;
-- mark progress by editing checkboxes (use ARCHIVE STORY after archiving a child).
-
-Show proposed changes and their impact on available work. After user confirmation,
-invoke `openspec-update-change` for the epic and pass these constraints. If an
-active child needs revision, handle it separately with `openspec-update-change`
-in that story's store.
-
-After edits, re-read `stories.md`, validate IDs, names, stores, references, and
-cycles, then show the newly available stories.
-
-## Handoff after a story
-
-- Plan epic: `/opsx-epic-propose <epic-name>`
-- Plan story: `/opsx-propose <child-change>` (add `--store` when the story has one)
-- Refine: `/opsx-update <child-change>`
-- Implement: `/opsx-apply <child-change>`
-- Verify when installed: `/opsx-verify <child-change>`
-- Archive story and check its box: `/opsx-epic-archive-story <epic-name> <story-id>`
-- Archive epic: `/opsx-epic-archive <epic-name>`
-- Maintain missing index entries: `/opsx-epic-sync <epic-name>`
-- Reassess epic: `/opsx-epic-status <epic-name>`
-
-Archive stories through `/opsx-epic-archive-story`, not manually through
-`/opsx-archive`. Archive the epic through `/opsx-epic-archive` only after every
-included story is checked or explicitly removed while still planned, and the
-initiative success measures have been reviewed.
+Archive stories through `/openspec-epic-archive-story`, not directly through
+`/openspec-archive-change`. Archive the epic through `/openspec-epic-archive`
+only after every included story is checked or explicitly removed while still
+planned, and the initiative success measures have been reviewed.
